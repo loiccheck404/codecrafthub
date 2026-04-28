@@ -3,26 +3,21 @@
 // A simple REST API for tracking courses
 // ============================================
 
-// Import required modules
 const express = require("express");
 const fs = require("fs");
 const path = require("path");
 
-// Initialize Express application
 const app = express();
 const PORT = 5000;
 
-// Path to our JSON data file
 const coursesFilePath = path.join(__dirname, "courses.json");
 
 // ============================================
 // MIDDLEWARE SETUP
 // ============================================
 
-// Parse incoming JSON requests (required for POST/PUT)
 app.use(express.json());
 
-// Custom middleware to log all requests (helpful for debugging)
 app.use((req, res, next) => {
   console.log(`${new Date().toISOString()} - ${req.method} ${req.url}`);
   next();
@@ -32,41 +27,24 @@ app.use((req, res, next) => {
 // HELPER FUNCTIONS
 // ============================================
 
-/**
- * Initialize courses.json file if it doesn't exist
- * This creates an empty structure with an array and counter
- */
 const initializeCoursesFile = () => {
   if (!fs.existsSync(coursesFilePath)) {
-    const initialData = {
-      courses: [],
-      nextId: 1,
-    };
+    const initialData = { courses: [], nextId: 1 };
     fs.writeFileSync(coursesFilePath, JSON.stringify(initialData, null, 2));
     console.log("✅ courses.json created successfully");
   }
 };
 
-/**
- * Read courses from JSON file
- * @returns {Object} Object containing courses array and nextId
- */
 const readCoursesFromFile = () => {
   try {
     const data = fs.readFileSync(coursesFilePath, "utf8");
     return JSON.parse(data);
   } catch (error) {
     console.error("❌ Error reading courses file:", error.message);
-    // Return default structure if read fails
     return { courses: [], nextId: 1 };
   }
 };
 
-/**
- * Write courses to JSON file
- * @param {Object} data - Data object to write to file
- * @returns {boolean} Success status
- */
 const writeCoursesToFile = (data) => {
   try {
     fs.writeFileSync(coursesFilePath, JSON.stringify(data, null, 2), "utf8");
@@ -77,25 +55,14 @@ const writeCoursesToFile = (data) => {
   }
 };
 
-/**
- * Validate course status
- * @param {string} status - Status to validate
- * @returns {boolean} Whether status is valid
- */
 const isValidStatus = (status) => {
   const validStatuses = ["Not Started", "In Progress", "Completed"];
   return validStatuses.includes(status);
 };
 
-/**
- * Validate date format (YYYY-MM-DD)
- * @param {string} dateString - Date string to validate
- * @returns {boolean} Whether date format is valid
- */
 const isValidDate = (dateString) => {
   const regex = /^\d{4}-\d{2}-\d{2}$/;
   if (!regex.test(dateString)) return false;
-
   const date = new Date(dateString);
   return date instanceof Date && !isNaN(date);
 };
@@ -104,11 +71,7 @@ const isValidDate = (dateString) => {
 // API ENDPOINTS
 // ============================================
 
-/**
- * ROOT ENDPOINT
- * GET /
- * Welcome message and API documentation
- */
+// ROOT
 app.get("/", (req, res) => {
   res.json({
     message: "🚀 Welcome to CodeCraftHub API",
@@ -123,8 +86,97 @@ app.get("/", (req, res) => {
   });
 });
 
+// GET all courses
+app.get("/api/courses", (req, res) => {
+  const data = readCoursesFromFile();
+  res.json(data.courses);
+});
+
+// GET a specific course
+app.get("/api/courses/:id", (req, res) => {
+  const data = readCoursesFromFile();
+  const course = data.courses.find((c) => c.id === parseInt(req.params.id));
+  if (!course) return res.status(404).json({ error: "Course not found" });
+  res.json(course);
+});
+
+// POST - create a new course
+app.post("/api/courses", (req, res) => {
+  const { name, description, target_date, status } = req.body;
+
+  if (!name || !description || !target_date || !status)
+    return res.status(400).json({ error: "All fields are required" });
+
+  if (!isValidStatus(status))
+    return res
+      .status(400)
+      .json({
+        error: "Invalid status. Use: Not Started, In Progress, or Completed",
+      });
+
+  if (!isValidDate(target_date))
+    return res
+      .status(400)
+      .json({ error: "Invalid date format. Use YYYY-MM-DD" });
+
+  const data = readCoursesFromFile();
+  const newCourse = {
+    id: data.nextId++,
+    name,
+    description,
+    target_date,
+    status,
+  };
+  data.courses.push(newCourse);
+  writeCoursesToFile(data);
+
+  res.status(201).json(newCourse);
+});
+
+// PUT - update a course
+app.put("/api/courses/:id", (req, res) => {
+  const data = readCoursesFromFile();
+  const index = data.courses.findIndex((c) => c.id === parseInt(req.params.id));
+  if (index === -1) return res.status(404).json({ error: "Course not found" });
+
+  const { status, target_date } = req.body;
+
+  if (status && !isValidStatus(status))
+    return res
+      .status(400)
+      .json({
+        error: "Invalid status. Use: Not Started, In Progress, or Completed",
+      });
+
+  if (target_date && !isValidDate(target_date))
+    return res
+      .status(400)
+      .json({ error: "Invalid date format. Use YYYY-MM-DD" });
+
+  data.courses[index] = { ...data.courses[index], ...req.body };
+  writeCoursesToFile(data);
+
+  res.json(data.courses[index]);
+});
+
+// DELETE - remove a course
+app.delete("/api/courses/:id", (req, res) => {
+  const data = readCoursesFromFile();
+  const index = data.courses.findIndex((c) => c.id === parseInt(req.params.id));
+  if (index === -1) return res.status(404).json({ error: "Course not found" });
+
+  const deleted = data.courses.splice(index, 1);
+  writeCoursesToFile(data);
+
+  res.json({ message: "Course deleted successfully", course: deleted[0] });
+});
+
+// ============================================
+// START SERVER
+// ============================================
+
 initializeCoursesFile();
 
 app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+  console.log(`✅ Server running on http://localhost:${PORT}`);
 });

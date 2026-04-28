@@ -1,4 +1,12 @@
 {
-  "courses": [],
-  "nextId": 1
+  "courses": [
+    {
+      "id": 1,
+      "name": "Python Basics",
+      "description": "Learn Python fundamentals",
+      "target_date": "2025-12-31",
+      "status": "Not Started"
+    }
+  ],
+  "nextId": 2
 }
